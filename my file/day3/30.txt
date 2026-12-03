@@ -51,7 +51,7 @@
      if (angle > 180)
          angle = 180;
  
-     WRITE_REGISTER(PWM_CH1_ON_OFF, angle_to_cycles(angle));
+     WRITE_REGISTER(PWM_CH1_ON_OFF, angle_to_cycles(angle));    
  }
  
  /* Main Application */
