@@ -1,0 +1,178 @@
+#include "halo.h"
+
+/* PWM Registers */
+#define PWM_CH8_PERIOD 0x10400078
+#define PWM_CH8_ON_OFF 0x1040007C
+#define PWM_CH8_CTRL 0x10400070
+#define PWM_GLOBAL_CTRL 0x10400080
+
+/* RGB LED */
+#define R_ON() WRITE_REGISTER(0x10180400, 1)
+#define G_OFF() WRITE_REGISTER(0x10180100, 0)
+
+/* Note ARR values @ 40 MHz timer clock (40,000,000 / freq) - D Minor */
+#define ARR_A3  181818  /* ~220.00 Hz */
+#define ARR_C4  152890  /* ~261.63 Hz */
+#define ARR_D4  136212  /* ~293.66 Hz */
+#define ARR_E4  121342  /* ~329.63 Hz */
+#define ARR_F4  114538  /* ~349.23 Hz */
+#define ARR_G4  102041  /* ~392.00 Hz */
+#define ARR_A4  90909   /* ~440.00 Hz */
+#define ARR_AS4 85806   /* ~466.16 Hz (Bb4) */
+#define ARR_C5  76445   /* ~523.25 Hz */
+#define ARR_D5  68112   /* ~587.33 Hz */
+#define ARR_E5  60675   /* ~659.25 Hz */
+#define ARR_F5  57269   /* ~698.46 Hz */
+#define ARR_G5  51020   /* ~783.99 Hz */
+#define ARR_REST 0
+
+static void pwm_init(void)
+{
+    WRITE_REGISTER(PWM_GLOBAL_CTRL, 0x01);
+
+    WRITE_REGISTER(PWM_CH8_PERIOD, ARR_REST);
+    WRITE_REGISTER(PWM_CH8_ON_OFF, ARR_REST);
+    WRITE_REGISTER(PWM_CH8_CTRL, 0x02);
+}
+
+static void gpio_init(void)
+{
+    /* Configure RGB and RYG LEDs */
+    WRITE_REGISTER(0x100C0000, 0x07);
+    WRITE_REGISTER(0x101C0000, 0x01C0);
+}
+
+/*
+ * Sets PWM period and duty cycle (0-50%) for a punchy orchestral brass/string voice.
+ */
+static void set_brass_tone(unsigned int arr, unsigned int duty_pct)
+{
+    if (arr == ARR_REST || duty_pct == 0)
+    {
+        WRITE_REGISTER(PWM_CH8_PERIOD, ARR_REST);
+        WRITE_REGISTER(PWM_CH8_ON_OFF, ARR_REST);
+        return;
+    }
+
+    WRITE_REGISTER(PWM_CH8_PERIOD, arr);
+    WRITE_REGISTER(PWM_CH8_ON_OFF, (arr * duty_pct) / 100);
+}
+
+static void play_step(unsigned int arr, unsigned int ticks)
+{
+    if (arr == ARR_REST)
+    {
+        set_brass_tone(ARR_REST, 0);
+        for (unsigned int i = 0; i < ticks; i++)
+        {
+            delay_us(100);
+        }
+        return;
+    }
+
+    for (unsigned int i = 0; i < ticks; i++)
+    {
+        /*
+         * Orchestral Brass / Staccato String Envelope:
+         * Starts at 45% duty cycle for a bold horn/cello punch,
+         * then tapers down to 14% so 6/8 rhythms bounce cleanly.
+         */
+        unsigned int duty_pct = 45 - ((i * 31) / ticks);
+        set_brass_tone(arr, duty_pct);
+        delay_us(100);
+    }
+
+    /* Crisp staccato articulation gap between notes */
+    set_brass_tone(ARR_REST, 0);
+    delay_us(35);
+}
+
+int fw_main(void)
+{
+    /* Initialization */
+    pwm_init();
+    gpio_init();
+    G_OFF();
+    R_ON();
+
+    delay_us(100);
+
+    while (1)
+    {
+        /* =========================================================
+         * "He's a Pirate" - Pirates of the Caribbean (D Minor, 6/8)
+         * ========================================================= */
+
+        /* Pickup & Phrase 1: Iconic rising D-minor call */
+        play_step(ARR_A3,  2);
+        play_step(ARR_C4,  2);
+        play_step(ARR_D4,  4);
+        play_step(ARR_D4,  4);
+        play_step(ARR_D4,  2);
+        play_step(ARR_E4,  2);
+        play_step(ARR_F4,  4);
+        play_step(ARR_F4,  4);
+        play_step(ARR_F4,  2);
+        play_step(ARR_G4,  2);
+        play_step(ARR_E4,  4);
+        play_step(ARR_E4,  4);
+        play_step(ARR_D4,  2);
+        play_step(ARR_C4,  2);
+        play_step(ARR_C4,  2);
+        play_step(ARR_D4,  6);
+
+        /* Phrase 2: Second rising call */
+        play_step(ARR_A3,  2);
+        play_step(ARR_C4,  2);
+        play_step(ARR_D4,  4);
+        play_step(ARR_D4,  4);
+        play_step(ARR_D4,  2);
+        play_step(ARR_E4,  2);
+        play_step(ARR_F4,  4);
+        play_step(ARR_F4,  4);
+        play_step(ARR_F4,  2);
+        play_step(ARR_G4,  2);
+        play_step(ARR_E4,  4);
+        play_step(ARR_E4,  4);
+        play_step(ARR_D4,  2);
+        play_step(ARR_C4,  2);
+        play_step(ARR_D4,  8);
+
+        /* Phrase 3: High octave heroic lift */
+        play_step(ARR_A3,  2);
+        play_step(ARR_C4,  2);
+        play_step(ARR_D4,  4);
+        play_step(ARR_D4,  4);
+        play_step(ARR_D4,  2);
+        play_step(ARR_F4,  2);
+        play_step(ARR_G4,  4);
+        play_step(ARR_G4,  4);
+        play_step(ARR_G4,  2);
+        play_step(ARR_A4,  2);
+        play_step(ARR_AS4, 4);
+        play_step(ARR_AS4, 4);
+        play_step(ARR_A4,  2);
+        play_step(ARR_G4,  2);
+        play_step(ARR_A4,  2);
+        play_step(ARR_D4,  6);
+
+        /* Phrase 4: Climax peak & turnaround */
+        play_step(ARR_D4,  2);
+        play_step(ARR_E4,  2);
+        play_step(ARR_F4,  4);
+        play_step(ARR_F4,  4);
+        play_step(ARR_G4,  4);
+        play_step(ARR_A4,  2);
+        play_step(ARR_D4,  6);
+        play_step(ARR_D4,  2);
+        play_step(ARR_F4,  2);
+        play_step(ARR_E4,  4);
+        play_step(ARR_E4,  4);
+        play_step(ARR_F4,  2);
+        play_step(ARR_D4,  2);
+        play_step(ARR_E4,  8);
+        play_step(ARR_REST, 4);
+    }
+
+    return 0;
+}
