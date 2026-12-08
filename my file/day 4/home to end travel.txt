@@ -1,0 +1,94 @@
+#include "halo.h"
+
+#define printf sim_printf
+extern int sim_printf(const char* fmt, ...);
+
+#define HOME_LIMIT  0x08
+#define END_LIMIT   0x10
+#define MAX_STEPS   10000
+
+void fw_main(void)
+{
+    unsigned int gpio_input;
+    int home_to_end_steps = 0;
+    int home_steps = 0;
+
+    /* Configure GPIO pins */
+    WRITE_REGISTER(0x40000000, 0x07);
+
+    /* Enable motor */
+    WRITE_REGISTER(0x40000008, 0x01);
+    delay_us(20);
+
+    printf("<t:i> <m:fw> Starting HOME to END measurement\n");
+
+    /* PART 1: Move DOWN until HOME is reached */
+
+    gpio_input = READ_REGISTER(0x40000004);
+
+    while (!(gpio_input & HOME_LIMIT) &&
+           home_steps < MAX_STEPS)
+    {
+        /* Select DOWN direction */
+        WRITE_REGISTER(0x40000008, 0x01);
+        delay_us(20);
+
+        /* Generate one STEP pulse */
+        WRITE_REGISTER(0x40000008, 0x05);
+        delay_us(20);
+
+        WRITE_REGISTER(0x40000008, 0x01);
+        delay_us(200);
+
+        home_steps++;
+
+        /* Read HOME switch */
+        gpio_input = READ_REGISTER(0x40000004);
+    }
+
+    if (!(gpio_input & HOME_LIMIT))
+    {
+        printf("<t:e> <m:fw> HOME limit not detected\n");
+        return;
+    }
+
+    printf("<t:i> <m:fw> HOME limit reached\n");
+
+    /* PART 2: Move UP until END is reached */
+
+    gpio_input = READ_REGISTER(0x40000004);
+
+    while (!(gpio_input & END_LIMIT) &&
+           home_to_end_steps < MAX_STEPS)
+    {
+        /* Select UP direction */
+        WRITE_REGISTER(0x40000008, 0x03);
+        delay_us(20);
+
+        /* Generate one STEP pulse */
+        WRITE_REGISTER(0x40000008, 0x07);
+        delay_us(20);
+
+        WRITE_REGISTER(0x40000008, 0x03);
+        delay_us(200);
+
+        /* Count one upward step */
+        home_to_end_steps++;
+
+        /* Read END switch */
+        gpio_input = READ_REGISTER(0x40000004);
+    }
+
+    /* Check END limit */
+    if (!(gpio_input & END_LIMIT))
+    {
+        printf("<t:e> <m:fw> END limit not detected\n");
+        return;
+    }
+
+    /* Display Q2 answer */
+    printf("<t:i> <m:fw> Q2 HOME-to-END step pulses: %d\n",
+           home_to_end_steps);
+
+    printf("<t:s> <m:fw> Simulation completed successfully\n");
+}
