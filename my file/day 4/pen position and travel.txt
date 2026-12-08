@@ -1,0 +1,196 @@
+#include "halo.h"
+
+#define printf sim_printf
+extern int sim_printf(const char* fmt, ...);
+
+/* GPIO register addresses */
+#define GPIO_DIRECTION  0x40000000
+#define GPIO_INPUT      0x40000004
+#define MOTOR_CONTROL   0x40000008
+
+/* Limit switch masks */
+#define HOME_LIMIT      0x08
+#define END_LIMIT       0x10
+
+/* Motor calibration */
+/* CHANGE THIS if your simulator uses another step size */
+#define STEP_UM         100
+
+/* Safety limit for motor steps */
+#define MAX_STEPS       10000
+
+/* Move motor one step DOWN */
+void step_down(void)
+{
+    WRITE_REGISTER(MOTOR_CONTROL, 0x01);
+    delay_us(20);
+
+    WRITE_REGISTER(MOTOR_CONTROL, 0x05);
+    delay_us(20);
+
+    WRITE_REGISTER(MOTOR_CONTROL, 0x01);
+    delay_us(200);
+}
+
+/* Move motor one step UP */
+void step_up(void)
+{
+    WRITE_REGISTER(MOTOR_CONTROL, 0x03);
+    delay_us(20);
+
+    WRITE_REGISTER(MOTOR_CONTROL, 0x07);
+    delay_us(20);
+
+    WRITE_REGISTER(MOTOR_CONTROL, 0x03);
+    delay_us(200);
+}
+
+/* Check whether a limit switch is active */
+int limit_active(unsigned int mask)
+{
+    return (READ_REGISTER(GPIO_INPUT) & mask) != 0;
+}
+
+/* Print micrometres as millimetres */
+void print_mm(const char* message, int distance_um)
+{
+    printf("<t:i> <m:fw> %s: %d.%03d mm\n",
+           message,
+           distance_um / 1000,
+           distance_um % 1000);
+}
+
+void fw_main(void)
+{
+    int down_steps = 0;
+    int home_end_steps = 0;
+
+    int initial_height_um;
+    int upward_travel_um;
+    int height_after_five_down_initial;
+    int height_after_five_down_end;
+    int steps_for_10mm;
+
+    printf("<t:i> <m:fw> Starting pen position measurement\n");
+
+    /* Configure GPIO pins */
+    WRITE_REGISTER(GPIO_DIRECTION, 0x07);
+
+    /* Enable motor, keep STEP low */
+    WRITE_REGISTER(MOTOR_CONTROL, 0x01);
+    delay_us(20);
+
+    /* Check initial limit switch conditions */
+    if (limit_active(HOME_LIMIT) && limit_active(END_LIMIT))
+    {
+        printf("<t:e> <m:fw> Both limit switches are active\n");
+        return;
+    }
+
+    /* -------------------------------- */
+    /* PART 1: Find HOME from startup   */
+    /* -------------------------------- */
+
+   
+
+    while (!limit_active(HOME_LIMIT) &&
+           down_steps < MAX_STEPS)
+    {
+        step_down();
+        down_steps++;
+    }
+
+    if (!limit_active(HOME_LIMIT))
+    {
+        printf("<t:e> <m:fw> HOME limit not detected\n");
+        return;
+    }
+
+    /* Question 1: Initial height */
+    initial_height_um = down_steps * STEP_UM;
+
+    /* -------------------------------- */
+    /* PART 2: Find END from HOME       */
+    /* -------------------------------- */
+
+   
+
+    while (!limit_active(END_LIMIT) &&
+           home_end_steps < MAX_STEPS)
+    {
+        step_up();
+        home_end_steps++;
+    }
+
+    if (!limit_active(END_LIMIT))
+    {
+        printf("<t:e> <m:fw> END limit not detected\n");
+        return;
+    }
+
+    /* Question 2: Remaining upward travel */
+    upward_travel_um =
+        (home_end_steps - down_steps) * STEP_UM;
+
+    /* Question 3: Height after 5 steps down from startup */
+    if (down_steps >= 5)
+    {
+        height_after_five_down_initial =
+            (down_steps - 5) * STEP_UM;
+    }
+    else
+    {
+        height_after_five_down_initial = -1;
+    }
+
+    /* Question 4: Steps required to raise 10 mm from HOME */
+    steps_for_10mm =
+        (10000 + STEP_UM - 1) / STEP_UM;
+
+    /* Question 5: Height after 5 steps down from END */
+    if (home_end_steps >= 5)
+    {
+        height_after_five_down_end =
+            (home_end_steps - 5) * STEP_UM;
+    }
+    else
+    {
+        height_after_five_down_end = -1;
+    }
+
+    /* -------------------------------- */
+    /* DISPLAY ALL ANSWERS              */
+    /* -------------------------------- */
+
+   
+
+    print_mm("Initial height above ground",
+             initial_height_um);
+
+    print_mm("Remaining upward travel from initial position",
+             upward_travel_um);
+
+    if (height_after_five_down_initial >= 0)
+    {
+        print_mm("Height after five steps down from initial position",
+                 height_after_five_down_initial);
+    }
+    else
+    {
+        printf("<t:i> <m:fw> Five downward steps from initial position are not possible\n");
+    }
+
+    printf("<t:i> <m:fw> Steps to raise the pen 10 mm from HOME: %d\n",
+           steps_for_10mm);
+
+    if (height_after_five_down_end >= 0)
+    {
+        print_mm("Height after five steps down from END",
+                 height_after_five_down_end);
+    }
+    else
+    {
+        printf("<t:i> <m:fw> Five downward steps from END are not possible\n");
+    }
+    
+}
